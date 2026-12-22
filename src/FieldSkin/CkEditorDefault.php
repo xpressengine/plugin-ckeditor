@@ -15,7 +15,6 @@
 namespace Xpressengine\Plugins\CkEditor\FieldSkin;
 
 use Xpressengine\DynamicField\AbstractSkin;
-use Xpressengine\Config\ConfigEntity;
 use View;
 
 /**
@@ -31,22 +30,20 @@ use View;
 class CkEditorDefault extends AbstractSkin
 {
     protected static $id = 'fieldType/ckeditor@CkEditor/fieldSkin/ckeditor@default';
-    protected $name = 'defult';
-    protected $description = 'CkEditor 기본 스킨';
 
-    /**
-     * 다이나믹필스 생성할 때 스킨 설정에 적용될 rule 정의
-     *
-     * @return void
-     */
-    public function setSettingsRules()
+    public function name()
     {
-        // TODO: Implement setSettingsRules() method.
+        return 'CkEditor 기본 스킨';
     }
 
-    public function settings(ConfigEntity $config = null)
+    public function getPath()
     {
-        return View::make('ckeditor::views/FieldType/CkEditor/Default/settings', ['config' => $config,])->render();
+        return 'ckeditor::views/FieldType/CkEditor/Default';
+    }
+
+    public function getSettingsRules()
+    {
+        return [];
     }
 
     public function create(array $inputs)
