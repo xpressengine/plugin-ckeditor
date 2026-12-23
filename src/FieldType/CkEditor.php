@@ -14,12 +14,10 @@
 
 namespace Xpressengine\Plugins\CkEditor\FieldType;
 
-use Xpressengine\DynamicField\DynamicFieldHandler;
 use Xpressengine\DynamicField\AbstractType;
 use Xpressengine\DynamicField\ColumnEntity;
 use Xpressengine\DynamicField\ColumnDataType;
 use Xpressengine\Config\ConfigEntity;
-use Illuminate\Database\Query\Builder;
 use Xpressengine\Plugins\CkEditor\Editors\CkEditor as CkEditorComponent;
 use Xpressengine\Plugins\CkEditor\FieldSkin\CkEditorDefault;
 use View;
@@ -42,16 +40,19 @@ class CkEditor extends AbstractType
      */
     protected static $id = 'fieldType/ckeditor@CkEditor';
 
-    // 네임스페이스 이름..
-    protected $name = 'CK Editor';
-    protected $description = '에디터';
     protected $sortable = false;
     protected $searchable = true;
     protected $searchColumnNames = ['contents'];
-    protected $columns = [];
-    protected $params = [];
-    protected $configs = [];
-    protected $rules = [];
+
+    public function name()
+    {
+        return 'CK Editor';
+    }
+
+    public function description()
+    {
+        return '에디터';
+    }
 
     /**
      * boot
@@ -66,45 +67,24 @@ class CkEditor extends AbstractType
         CkEditorDefault::boot();
     }
 
-
-    /**
-     * 스키마 구성을 위한 database column 설정
-     *
-     * @return void
-     */
-    public function setColumns()
+    public function getColumns()
     {
-        $this->columns['contents'] = (new ColumnEntity('contents', ColumnDataType::TEXT));
+        return ['contents' => new ColumnEntity('contents', ColumnDataType::TEXT)];
     }
 
-    /**
-     * 사용자 페이지 입력할 때 적용될 rule 정의
-     *
-     * @return void
-     */
-    public function setRules()
+    public function getSettingsRules()
     {
-        // TODO: Implement setRules() method.
-    }
-
-    /**
-     * 다이나믹필스 생성할 때 타입 설정에 적용될 rule 정의
-     *
-     * @return void
-     */
-    public function setSettingsRules()
-    {
-        // TODO: Implement setSettingsRules() method.
+        return [];
     }
 
     /**
      * Dynamic Field 설정 페이지에서 각 fieldType 에 필요한 설정 등록 페이지 반환
      * return html tag string
      *
-     * @param ConfigEntity $config config entity
+     * @param ConfigEntity|null $config config entity
      * @return string
      */
-    public function getSettingsView(ConfigEntity $config = null)
+    public function getSettingsView(?ConfigEntity $config = null)
     {
         return View::make('ckeditor::views/FieldType/CkEditor/settings', [
             'config' => $config,
