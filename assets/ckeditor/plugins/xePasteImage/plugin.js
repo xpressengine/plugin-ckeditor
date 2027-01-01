@@ -1,151 +1,149 @@
-// @FIXME 이동
 CKEDITOR.plugins.add('xePasteImage', {
   init: function (editor) {
-    editor.on('paste', function (e) {
-      var $ = window.jQuery
-      var XE = window.XE
+    var $ = window.jQuery
+    var XE = window.XE
+    var pending = 0
+    var form = null
+    var editable = null
 
-      var data = e.data
-      var dataValue = data.dataValue
+    function blockSubmit (event) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      XE.toast('warning', XE.Lang.trans('ckeditor::uploadingFile', { progressTag: '…' }))
+    }
 
-      var agent = navigator.userAgent.toLowerCase()
-      var imageSrc = ''
-      var file = ''
-      var currentExt = ''
-      var bName = ''
+    function releaseForm () {
+      if (!form) return
+      form.removeEventListener('submit', blockSubmit, true)
+      $(form).off('submit', blockSubmit)
+      form = null
+    }
 
-      var isValid = function (ext, fileSize) {
-        var extensions = editor.config.extensions
-        var fileSize = file.size
-        var extValid = false
-
-        var attachFileSize = window.XE.Utils.sizeFormatToBytes($('#' + editor.name).parent().find('.file-view .currentFilesSize').text()) + fileSize
-        var attachMaxSize = editor.config.attachMaxSize * 1024 * 1024
-        var fileMaxSize = editor.config.fileMaxSize * 1024 * 1024
-
-        for (var i = 0; i < extensions.length; i++) {
-          var sCurExtension = extensions[i]
-
-          if (sCurExtension === '*') {
-            extValid = true
-            break
-          } else if (currentExt.toLowerCase() === sCurExtension.toLowerCase()) {
-            extValid = true
-            break
-          }
-        }
-
-        if (!extValid) {
-          XE.toast('warning', '업로드 가능한 확장자가 아닙니다.') // @FIXME 다국어
-          return false
-        } else if (fileSize > fileMaxSize) {
-          XE.toast('warning', '업로드 가능한 파일 사이즈가 초과되었습니다.') // @FIXME 다국어
-          return false
-        } else if (attachFileSize > attachMaxSize) {
-          XE.toast('warning', '최대 업로드 가능한 크기를 초과하였습니다.') // @FIXME 다국어
-          return false
-        }
-
-        return true
-      }
-
-      var upload = function (dataUrl) {
-        var byteString = atob(dataUrl.split(',')[1])
-        var mimeString = dataUrl.split(',')[0].split(':')[1].split(';')[0]
-
-        var ab = new ArrayBuffer(byteString.length)
-        var ia = new Uint8Array(ab)
-        for (var i = 0; i < byteString.length; i++) {
-          ia[i] = byteString.charCodeAt(i)
-        }
-
-        var blob = new Blob([ab], { 'type': mimeString })
-        var formData = new FormData()
-        var fileName = 'image_' + new Date().getTime() + '.' + currentExt
-        blob.name = fileName
-        formData.append('file', blob, fileName)
-
-        if (isValid(currentExt, blob.size)) {
-          XE.ajax({
-            url: editor.config.fileUpload.upload_url,
-            type: 'POST',
-            processData: false,
-            contentType: false,
-            data: formData,
-            success: function (data) {
-              var file = data.file
-              var fileName = file.clientname
-              var fileSize = file.size
-              var id = file.id
-              $(editor.element.$).siblings('.file-attach-group').trigger('done.upload.editor', {
-                file: data.media,
-                form: $(editor.element.$).closest('form'),
-                target: $(editor.element.$).closest('form').find('.file-attach-group')
-              });
-            }
-          })
-        }
-      }
-
-      if (agent.indexOf('chrome') != -1) {
-        imageSrc = data.dataTransfer._.data.Text
-        bName = 'chrome'
-      }
-
-      if (agent.indexOf('firefox') != -1) {
-        imageSrc = $(dataValue).wrapAll('<div />').parent().find('img').attr('src')
-        bName = 'firefox'
-      }
-
-      if ((navigator.appName == 'Netscape' && navigator.userAgent.search('Trident') != -1) || (agent.indexOf('msie') != -1)) {
-        imageSrc = $(dataValue).wrapAll('<div />').parent().find('img').attr('src')
-        bName = 'ie'
-      }
-
-      // 사파리는 지원 불가
-      if (navigator.userAgent.toLowerCase().indexOf('chrome') == -1 &&
-        navigator.userAgent.toLowerCase().indexOf('safari') != -1) {
+    function upload (file, dropRange) {
+      var ext = isImage(file) ? file.type.split('/')[1].toLowerCase() : file.name.split('.').pop().toLowerCase()
+      var config = editor.config
+      var allowed = config.extensions.some(function (value) {
+        return value === '*' || value.toLowerCase() === ext || (ext === 'jpeg' && value.toLowerCase() === 'jpg')
+      })
+      if (!allowed) {
+        XE.toast('warning', XE.Lang.trans('ckeditor::msgAvailableUploadingFiles', {
+          extensions: config.extensions.join(', '), uploadFileName: file.name || ext
+        }))
         return
       }
 
-      var bUpload = false
+      var $uploader = $(editor.container.$).next('.file-attach-group')
+      var current = XE.Utils.sizeFormatToBytes($uploader.find('.currentFilesSize').text()) || 0
+      if (file.size > config.fileMaxSize * 1024 * 1024) {
+        XE.toast('warning', '업로드 가능한 파일 사이즈가 초과되었습니다.')
+        return
+      }
+      if (current + file.size > config.attachMaxSize * 1024 * 1024) {
+        XE.toast('warning', '최대 업로드 가능한 크기를 초과하였습니다.')
+        return
+      }
 
-      if (editor.config.perms.upload) {
-        if (bName == 'chrome') {
-          if (window.XE.Utils.isURL(imageSrc)) {
-            currentExt = imageSrc.split('.').pop().split('?').shift().split('#').shift()
-
-            if (['jpg', 'jpeg', 'png', 'gif'].indexOf(currentExt) == -1) {
-              currentExt = 'png'
-            }
-          } else if (imageSrc && /data:image\/(png|gif|jpg|jpeg);base64,.*?/.test(imageSrc)) {
-            currentExt = imageSrc.match(/data:image\/(png|gif|jpg|jpeg);base64,.*?/)[1]
-          }
-
-          file = e.data.dataTransfer.getFile(0)
-
-          if (file) {
-            bUpload = true
-          }
-        } else if (imageSrc && /data:image\/(png|gif|jpg|jpeg);base64,.*?/.test(imageSrc)) {
-          currentExt = imageSrc.match(/data:image\/(png|gif|jpg|jpeg);base64,.*?/)[1]
-          file = new Blob([window.atob(imageSrc.split(',')[1])], {type: 'image/' + currentExt, encoding: 'utf-8'})
-          bUpload = true
-        }
-
-        if (bUpload) {
-          e.cancel()
-
-          var reader = new FileReader()
-
-          reader.onload = function (e) {
-            var result = (/data:image\/(png|gif|jpg|jpeg);base64,.*?/.test(imageSrc)) ? imageSrc : e.target.result
-            upload(result)
-          }
-
-          reader.readAsDataURL(file)
+      var data = new FormData()
+      data.append('file', file, file.name || 'image_' + Date.now() + '.' + ext)
+      if (!form) {
+        form = editor.element.$.form
+        if (form) {
+          // Comment uses jQuery-triggered submits; Board also submits native forms.
+          form.addEventListener('submit', blockSubmit, true)
+          $(form).on('submit', blockSubmit)
         }
       }
+      pending++
+      XE.ajax({
+        url: config.fileUpload.upload_url,
+        type: 'POST',
+        processData: false,
+        contentType: false,
+        data: data,
+        success: function (response) {
+          if (editor.status === 'destroyed' || !editor.element.$.isConnected) return
+          if (dropRange && editable && editable.contains(dropRange.startContainer)) {
+            var range = editor.createRange()
+            range.setStart(new CKEDITOR.dom.node(dropRange.startContainer), dropRange.startOffset)
+            range.collapse(true)
+            editor.focus()
+            editor.getSelection().selectRanges([range])
+          }
+          $uploader.trigger('done.upload.editor', {
+            file: response.media || response.file,
+            form: $(form),
+            target: $uploader
+          })
+          editor.updateElement()
+        },
+        complete: function () {
+          if (--pending === 0) releaseForm()
+        }
+      })
+    }
+
+    function isImage (file) {
+      return file && /^image\/(png|gif|jpe?g)$/i.test(file.type)
+    }
+
+    // CKEditor's paste notification is deferred. Start before the form can submit.
+    function pasteFiles (event) {
+      var files = event.clipboardData && event.clipboardData.files
+      if (!editor.config.perms.upload || editor.readOnly || !files || !files.length || !isImage(files[0])) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      for (var i = 0; i < files.length; i++) {
+        if (isImage(files[i])) upload(files[i])
+      }
+    }
+
+    function dropFiles (event) {
+      var files = event.dataTransfer && event.dataTransfer.files
+      if (!editor.config.perms.upload || editor.readOnly || !files || !files.length) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      var doc = editable.ownerDocument
+      var range = doc.caretRangeFromPoint && doc.caretRangeFromPoint(event.clientX, event.clientY)
+      if (!range || !editable.contains(range.startContainer)) {
+        range = doc.createRange()
+        range.selectNodeContents(editable)
+        range.collapse(false)
+      }
+      for (var i = 0; i < files.length; i++) upload(files[i], range)
+    }
+
+    editor.on('contentDom', function () {
+      editable = editor.editable().$
+      editable.addEventListener('paste', pasteFiles, true)
+      editable.addEventListener('drop', dropFiles, true)
+    })
+    editor.on('contentDomUnload', function () {
+      if (editable) {
+        editable.removeEventListener('paste', pasteFiles, true)
+        editable.removeEventListener('drop', dropFiles, true)
+      }
+      editable = null
+    })
+    editor.on('destroy', releaseForm)
+
+    editor.on('paste', function (event) {
+      if (!editor.config.perms.upload || editor.readOnly) return
+      var transfer = event.data.dataTransfer
+      var file = transfer && transfer.getFile(0)
+      if (isImage(file)) {
+        event.cancel()
+        upload(file)
+        return
+      }
+
+      // Some browsers expose only an inline image and no clipboard file.
+      var match = /^\s*<img\b[^>]*\bsrc=["']data:(image\/(?:png|gif|jpe?g));base64,([a-z0-9+/]+=*)["'][^>]*>\s*$/i.exec(event.data.dataValue)
+      if (!match) return
+      var bytes = window.atob(match[2])
+      var buffer = new Uint8Array(bytes.length)
+      for (var i = 0; i < bytes.length; i++) buffer[i] = bytes.charCodeAt(i)
+      event.cancel()
+      upload(new Blob([buffer], { type: match[1] }))
     })
   }
 })

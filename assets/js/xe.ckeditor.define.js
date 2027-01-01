@@ -354,7 +354,8 @@
           this.on('instanceReady', function () {
             $editorWrap = window.jQuery(editorWrapClass)
 
-            $editorWrap.after('<div class="wrap-ckeditor-fileupload ckeditor-fileupload-area file-attach-group"></div>')
+            var $uploader = $('<div class="wrap-ckeditor-fileupload ckeditor-fileupload-area file-attach-group"></div>')
+            $editorWrap.after($uploader)
             var options = {
               editorWrapClass: '.' + that.props.editor.id,
               fileMaximum: customOptions.fileMaxSize,
@@ -377,7 +378,7 @@
 
             options.editorInstance = that
 
-            $('.ckeditor-fileupload-area').medialibraryUploader(options)
+            $uploader.medialibraryUploader(options)
           })
         },
         reset: function () {
