@@ -33,11 +33,10 @@ window.$(function ($) {
       // this._initProgressbar()
       this._initFileList()
       this._initUploader()
-      this._renderFiles()
 
       if (this.options.useSetCover) {
         var $coverId = this.element.find('input[name=' + this.options.names.cover.input + ']')
-        if (!$('[name=' + this.options.names.cover.input + ']').length) {
+        if (!$coverId.length) {
           $coverId = $('<input type="hidden" name="' + this.options.names.cover.input + '" />')
         }
 
@@ -47,6 +46,7 @@ window.$(function ($) {
 
         $coverId.appendTo(this.element)
       }
+      this._renderFiles()
     },
 
     _initUploader: function () {
@@ -169,6 +169,18 @@ window.$(function ($) {
       }
 
       data.downloadUrl = this.options.downloadUrl + '/' + data.fileId
+      if (!data.imageUrl) {
+        data.imageUrl = data.downloadUrl
+      } else {
+        try {
+          var url = new URL(data.imageUrl, document.baseURI)
+          if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+            data.imageUrl = data.downloadUrl
+          }
+        } catch (error) {
+          data.imageUrl = data.downloadUrl
+        }
+      }
 
       return data
     },
@@ -181,14 +193,10 @@ window.$(function ($) {
 
       this.options.$el.fileThumbsContainer.removeClass('xe-hidden')
 
-      if (this.options.useSetCover && window.XE.Utils.isImage(media.mime)) {
-        isCover = media.fileId === that.options.coverId
-      }
-
       if (window.XE.Utils.isImage(media.mime)) {
-        if (!this.options.coverId) {
-          this.options.coverId = media.fileId
-          this._setCover(media.fileId)
+        if (this.options.useSetCover) {
+          if (!this.options.coverId) this._setCover(media.fileId)
+          isCover = media.fileId === this.options.coverId
         }
         $container = $form.find(this.options.$el.fileThumbsContainer).find('.thumbnail-list')
       } else {
@@ -257,10 +265,8 @@ window.$(function ($) {
         })
         $item.remove()
 
-        if (!that.options.names.cover) {
-          if (this.options.$el.fileThumbsContainer.find('[name=' + that.options.names.cover.input + ']').val() == media.fileId) {
-            this.options.$el.fileThumbsContainer.find('[name=' + that.options.names.cover.input + ']').val('')
-          }
+        if (that.options.useSetCover && that.options.coverId === media.fileId) {
+          that._setCover(null)
         }
       })
 
@@ -339,10 +345,9 @@ window.$(function ($) {
     _setCover: function (fileId) {
       if (!this.options.names.cover) return
 
-      var $item = this.options.$el.fileThumbsContainer.find('li[data-id=' + fileId + ']')
-      this.options.$el.fileThumbsContainer.find('.file-item').removeClass('is-cover')
-
-      $item.addClass('is-cover')
+      var $container = this.options.$el.fileThumbsContainer
+      $container.find('.file-item').removeClass('is-cover')
+      if (fileId) $container.find('li[data-id=' + fileId + ']').addClass('is-cover')
       this.element.find('[name=' + this.options.names.cover.input + ']').val(fileId)
       this.options.coverId = fileId
     },
