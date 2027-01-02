@@ -105,9 +105,24 @@ CKEDITOR.plugins.add('xePasteImage', {
       var doc = editable.ownerDocument
       var range = doc.caretRangeFromPoint && doc.caretRangeFromPoint(event.clientX, event.clientY)
       if (!range || !editable.contains(range.startContainer)) {
+        // Firefox reports the drop point on the native event.
+        var node = event.rangeParent
+        var offset = event.rangeOffset
+        if (!node && doc.caretPositionFromPoint) {
+          var caret = doc.caretPositionFromPoint(event.clientX, event.clientY)
+          if (caret) {
+            node = caret.offsetNode
+            offset = caret.offset
+          }
+        }
         range = doc.createRange()
-        range.selectNodeContents(editable)
-        range.collapse(false)
+        if (node && editable.contains(node)) {
+          range.setStart(node, offset)
+          range.collapse(true)
+        } else {
+          range.selectNodeContents(editable)
+          range.collapse(false)
+        }
       }
       for (var i = 0; i < files.length; i++) upload(files[i], range)
     }
@@ -136,10 +151,30 @@ CKEDITOR.plugins.add('xePasteImage', {
         return
       }
 
-      // Some browsers expose only an inline image and no clipboard file.
-      var match = /^\s*<img\b[^>]*\bsrc=["']data:(image\/(?:png|gif|jpe?g));base64,([a-z0-9+/]+=*)["'][^>]*>\s*$/i.exec(event.data.dataValue)
+      // Accept a wrapped image, but leave mixed content to CKEditor's normal paste.
+      var html = event.data.dataValue
+      if (!html || !/data:image\//i.test(html)) return
+      var image = null
+      var mixed = false
+      CKEDITOR.htmlParser.fragment.fromHtml(html).forEach(function (node) {
+        if (node.type === CKEDITOR.NODE_TEXT && node.value.trim()) mixed = true
+        if (node.type !== CKEDITOR.NODE_ELEMENT) return
+        if (node.name === 'img' && !image) {
+          image = node
+        } else if (!/^(p|div|span|figure|a|br)$/.test(node.name)) {
+          mixed = true
+        }
+      })
+      if (!image || mixed) return
+      var match = /^data:(image\/(?:png|gif|jpe?g));base64,([a-z0-9+/]+={0,2})$/i.exec(image.attributes.src)
       if (!match) return
-      var bytes = window.atob(match[2])
+      var bytes
+      try {
+        bytes = window.atob(match[2])
+      } catch (error) {
+        if (error.name === 'InvalidCharacterError') return
+        throw error
+      }
       var buffer = new Uint8Array(bytes.length)
       for (var i = 0; i < bytes.length; i++) buffer[i] = bytes.charCodeAt(i)
       event.cancel()
